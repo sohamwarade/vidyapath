@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --navy: #0D2B5A;
+  --royal: #2563EB;
+  --grad-start: #1D4ED8;
+  --grad-end: #3B82F6;
+  --light-blue: #BFDBFE;
+  --soft-blue: #93C5FD;
+  --pale-blue: #DBEAFE;
+  --bg-blue: #EFF6FF;
+  --amber: #FFC107;
+  --yellow: #FACC15;
+  --light-yellow: #FDE047;
+  --white: #FFFFFF;
+  --cream: #FEF8EB;
+  --offwhite: #F1F5F9;
+  --light-gray: #F9FAFB;
+  --heading: #111827;
+  --text-primary: #374151;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+  --error: #EF4444;
+  --success: #15803D;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: var(--light-gray);
+  color: var(--text-primary);
+  margin: 0;
+}
+
+@layer base {
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    color: var(--heading);
+  }
+}
+
+.bg-brand-gradient {
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6);
+}
+
+@layer components {
+  .container-page {
+    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+  }
+
+  .card-surface {
+    @apply bg-white border border-slate-200/80 rounded-xl shadow-card;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#93C5FD] disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .btn-amber {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#FFC107] px-4 py-2.5 text-sm font-semibold text-[#0D2B5A] transition hover:bg-[#FACC15] focus:outline-none focus:ring-2 focus:ring-[#FDE047] disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-white border border-slate-300 px-4 py-2.5 text-sm font-semibold text-[#111827] transition hover:bg-[#F1F5F9] focus:outline-none focus:ring-2 focus:ring-[#BFDBFE] disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .btn-navy {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#0D2B5A] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#153e7d] focus:outline-none focus:ring-2 focus:ring-[#93C5FD];
+  }
+
+  .input-field {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#111827] placeholder-[#6B7280] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#DBEAFE] transition;
+  }
+
+  .label-field {
+    @apply block text-xs font-semibold text-[#374151] mb-1.5;
+  }
+}
+
+/* Clean custom scrollbars for tables and sidebars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}

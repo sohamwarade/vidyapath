@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vidyapath-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vidyapath
+      POSTGRES_PASSWORD: vidyapath_dev_password
+      POSTGRES_DB: vidyapath
+    ports:
+      - "5432:5432"
+    volumes:
+      - vidyapath_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vidyapath -d vidyapath"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  vidyapath_pgdata:

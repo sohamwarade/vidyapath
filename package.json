@@ -1,0 +1,22 @@
+{
+  "name": "vidyapath-education-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VidyaPath - Next-Generation Indian Education Discovery & College Admission Portal",
+  "scripts": {
+    "dev:db": "node server/scripts/pglite-server.mjs",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "dev": "concurrently -k -n db,api,web -c blue,green,yellow \"npm run dev:db\" \"npm run dev:server\" \"npm run dev:client\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "db:generate": "npm --prefix server run db:generate",
+    "db:push": "npm --prefix server run db:push",
+    "db:migrate": "npm --prefix server run db:migrate",
+    "db:seed": "npm --prefix server run db:seed",
+    "test:server": "npm --prefix server run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

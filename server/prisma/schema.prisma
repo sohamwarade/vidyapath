@@ -1,0 +1,834 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum DataStatus {
+  VERIFIED
+  SAMPLE
+  PENDING_REVIEW
+}
+
+enum CollegeType {
+  UNIVERSITY
+  COLLEGE
+  INSTITUTE
+  AUTONOMOUS
+  DEEMED
+}
+
+enum OwnershipType {
+  GOVERNMENT
+  PRIVATE
+  PUBLIC_PRIVATE
+}
+
+enum FacilityCategory {
+  INFRASTRUCTURE
+  HOSTEL
+  CAMPUS_LIFE
+  ACADEMIC
+  SPORTS
+  MEDICAL
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum AdmissionStatus {
+  UPCOMING
+  OPEN
+  CLOSING_SOON
+  CLOSED
+}
+
+enum ArticleType {
+  NEWS
+  BLOG
+  GUIDE
+  EXAM_UPDATE
+}
+
+enum NotificationType {
+  ADMISSION
+  EXAM
+  ENQUIRY
+  SYSTEM
+  DEADLINE
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ---------------------------------------------------------------------------
+// 1. Users & RBAC
+// ---------------------------------------------------------------------------
+
+model User {
+  id                  String        @id @default(cuid())
+  email               String        @unique
+  passwordHash        String?       @map("password_hash")
+  googleId            String?       @unique @map("google_id")
+  fullName            String        @map("full_name")
+  phone               String?
+  avatarUrl           String?       @map("avatar_url")
+  role                UserRole      @default(STUDENT)
+  status              AccountStatus @default(ACTIVE)
+  emailVerified       Boolean       @default(false) @map("email_verified")
+  emailVerifyToken    String?       @map("email_verify_token")
+  resetPasswordToken  String?       @map("reset_password_token")
+  resetPasswordExpiry DateTime?     @map("reset_password_expiry")
+  lastLoginAt         DateTime?     @map("last_login_at")
+  adminRoleId         String?       @map("admin_role_id")
+  adminRole           AdminRole?    @relation(fields: [adminRoleId], references: [id], onDelete: SetNull)
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  studentProfile         StudentProfile?
+  enquiries              Enquiry[]
+  enquiryNotes           EnquiryNote[]
+  favourites             StudentFavourite[]
+  savedCourses           SavedCourse[]
+  recentlyViewedColleges RecentlyViewedCollege[]
+  comparisons            CollegeComparison[]
+  applications           AdmissionApplication[]
+  reviews                Review[]
+  articles               Article[]
+  notifications          Notification[]
+  auditLogs              AuditLog[]
+  mediaAssets            MediaAsset[]
+
+  @@index([role, status])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model StudentProfile {
+  id               String    @id @default(cuid())
+  userId           String    @unique @map("user_id")
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateOfBirth      DateTime? @map("date_of_birth")
+  state            String?
+  city             String?
+  educationLevel   String?   @map("education_level")
+  preferredStream  String?   @map("preferred_stream")
+  preferredCourse  String?   @map("preferred_course")
+  entranceExam     String?   @map("entrance_exam")
+  examScore        Float?    @map("exam_score")
+  examScoreType    String?   @map("exam_score_type") // PERCENTILE | RANK | SCORE
+  category         String?   // Voluntary reservation category
+  bio              String?
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([preferredStream])
+  @@index([state, city])
+  @@map("student_profiles")
+}
+
+model AdminRole {
+  id          String                @id @default(cuid())
+  name        String                @unique
+  description String?
+  isSystem    Boolean               @default(false) @map("is_system")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+
+  users       User[]
+  permissions AdminRolePermission[]
+
+  @@map("admin_roles")
+}
+
+model Permission {
+  id          String                @id @default(cuid())
+  code        String                @unique
+  name        String
+  module      String
+  description String?
+  createdAt   DateTime              @default(now()) @map("created_at")
+
+  roles AdminRolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model AdminRolePermission {
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
+  role         AdminRole  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("admin_role_permissions")
+}
+
+// ---------------------------------------------------------------------------
+// 2. Categories (Streams / Disciplines)
+// ---------------------------------------------------------------------------
+
+model Category {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  slug         String   @unique
+  description  String?
+  icon         String?
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  colleges College[]
+  courses  Course[]
+  exams    Examination[]
+  articles Article[]
+
+  @@index([isActive, displayOrder])
+  @@map("categories")
+}
+
+// ---------------------------------------------------------------------------
+// 3. Colleges, Images, Facilities
+// ---------------------------------------------------------------------------
+
+model College {
+  id                   String        @id @default(cuid())
+  name                 String
+  shortName            String?       @map("short_name")
+  slug                 String        @unique
+  tagline              String?
+  overview             String
+  stream               String        // Engineering, Management, Medical, Law, etc.
+  categoryId           String?       @map("category_id")
+  category             Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  collegeType          CollegeType   @default(INSTITUTE) @map("college_type")
+  ownership            OwnershipType @default(GOVERNMENT)
+  establishedYear      Int?          @map("established_year")
+  city                 String
+  state                String
+  address              String?
+  pincode              String?
+  websiteUrl           String?       @map("website_url")
+  email                String?
+  phone                String?
+  accreditation        String?       // e.g., NAAC A++, AICTE, NBA, UGC
+  approvedBy           String?       @map("approved_by")
+  rankingNote          String?       @map("ranking_note") // Verified rank label with source/year
+  rating               Float         @default(0)
+  reviewCount          Int           @default(0) @map("review_count")
+  minAnnualFee         Int?          @map("min_annual_fee") // INR
+  maxAnnualFee         Int?          @map("max_annual_fee") // INR
+  avgPackageLpa        Float?        @map("avg_package_lpa") // INR Lakhs per annum
+  highestPackageLpa    Float?        @map("highest_package_lpa")
+  placementRate        Float?        @map("placement_rate")
+  placementSummary     String?       @map("placement_summary")
+  topRecruiters        String[]      @default([]) @map("top_recruiters")
+  admissionSummary     String?       @map("admission_summary")
+  eligibilitySummary   String?       @map("eligibility_summary")
+  infrastructureNote   String?       @map("infrastructure_note")
+  hostelNote           String?       @map("hostel_note")
+  campusLifeNote       String?       @map("campus_life_note")
+  campusAreaAcres      Float?        @map("campus_area_acres")
+  studentStrength      Int?          @map("student_strength")
+  heroImageUrl         String?       @map("hero_image_url")
+  logoUrl              String?       @map("logo_url")
+  isFeatured           Boolean       @default(false) @map("is_featured")
+  isPublished          Boolean       @default(true) @map("is_published")
+  viewCount            Int           @default(0) @map("view_count")
+  dataStatus           DataStatus    @default(SAMPLE) @map("data_status")
+  dataSource           String        @default("Illustrative Sample Data — verify with official institute website") @map("data_source")
+  dataYear             Int           @default(2025) @map("data_year")
+  metaTitle            String?       @map("meta_title")
+  metaDescription      String?       @map("meta_description")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  images        CollegeImage[]
+  facilities    CollegeFacility[]
+  courses       CollegeCourse[]
+  cutoffs       ExamCutoff[]
+  admissions    AdmissionNotification[]
+  applications  AdmissionApplication[]
+  enquiries     Enquiry[]
+  favourites    StudentFavourite[]
+  recentViews   RecentlyViewedCollege[]
+  reviews       Review[]
+  faqs          Faq[]
+
+  @@index([stream, isPublished])
+  @@index([city, state])
+  @@index([ownership, collegeType])
+  @@index([isFeatured, isPublished])
+  @@index([rating])
+  @@index([viewCount])
+  @@map("colleges")
+}
+
+model CollegeImage {
+  id           String   @id @default(cuid())
+  collegeId    String   @map("college_id")
+  college      College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  url          String
+  caption      String?
+  altText      String?  @map("alt_text")
+  isPrimary    Boolean  @default(false) @map("is_primary")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([collegeId, displayOrder])
+  @@map("college_images")
+}
+
+model CollegeFacility {
+  id          String           @id @default(cuid())
+  collegeId   String           @map("college_id")
+  college     College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  name        String
+  category    FacilityCategory @default(INFRASTRUCTURE)
+  description String?
+  isAvailable Boolean          @default(true) @map("is_available")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@index([collegeId, category])
+  @@map("college_facilities")
+}
+
+// ---------------------------------------------------------------------------
+// 4. Courses & College-Course Mapping
+// ---------------------------------------------------------------------------
+
+model Course {
+  id                  String     @id @default(cuid())
+  name                String
+  shortName           String?    @map("short_name")
+  slug                String     @unique
+  stream              String
+  categoryId          String?    @map("category_id")
+  category            Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  level               String     // Undergraduate, Postgraduate, Diploma, Doctorate
+  duration            String     // e.g., 4 Years
+  durationYears       Float?     @map("duration_years")
+  mode                String     @default("Full-time") // Full-time, Part-time, Distance
+  description         String
+  eligibility         String
+  admissionProcess    String?    @map("admission_process")
+  careerOpportunities String[]   @default([]) @map("career_opportunities")
+  avgFeeMin           Int?       @map("avg_fee_min")
+  avgFeeMax           Int?       @map("avg_fee_max")
+  acceptedExams       String[]   @default([]) @map("accepted_exams")
+  isPopular           Boolean    @default(false) @map("is_popular")
+  isPublished         Boolean    @default(true) @map("is_published")
+  dataStatus          DataStatus @default(SAMPLE) @map("data_status")
+  dataSource          String     @default("General Indian academic structure — check institute brochure") @map("data_source")
+  dataYear            Int        @default(2025) @map("data_year")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  collegeCourses CollegeCourse[]
+  cutoffs        ExamCutoff[]
+  enquiries      Enquiry[]
+  savedBy        SavedCourse[]
+
+  @@index([stream, isPublished])
+  @@index([level])
+  @@index([isPopular])
+  @@map("courses")
+}
+
+model CollegeCourse {
+  id               String     @id @default(cuid())
+  collegeId        String     @map("college_id")
+  courseId         String     @map("course_id")
+  college          College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course           Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  specialization   String?
+  totalFee         Int?       @map("total_fee")
+  annualFee        Int?       @map("annual_fee")
+  seats            Int?
+  duration         String?
+  eligibility      String?
+  acceptedExamText String?    @map("accepted_exam_text")
+  isFeatured       Boolean    @default(false) @map("is_featured")
+  dataStatus       DataStatus @default(SAMPLE) @map("data_status")
+  dataSource       String?    @map("data_source")
+  dataYear         Int        @default(2025) @map("data_year")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  @@unique([collegeId, courseId, specialization])
+  @@index([collegeId])
+  @@index([courseId])
+  @@map("college_courses")
+}
+
+// ---------------------------------------------------------------------------
+// 5. Examinations, Dates & Cutoffs
+// ---------------------------------------------------------------------------
+
+model Examination {
+  id                  String     @id @default(cuid())
+  name                String     @unique
+  shortName           String?    @map("short_name")
+  slug                String     @unique
+  conductingBody      String     @map("conducting_body")
+  level               String     // National, State, University
+  stream              String
+  categoryId          String?    @map("category_id")
+  category            Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  frequency           String?    // Once a year, Twice a year
+  mode                String?    // Computer Based Test (CBT), Pen & Paper
+  overview            String
+  eligibility         String
+  examPattern         String?    @map("exam_pattern")
+  syllabus            String?
+  applicationProcess  String?    @map("application_process")
+  resultsInfo         String?    @map("results_info")
+  cutoffsInfo         String?    @map("cutoffs_info")
+  preparationTips     String?    @map("preparation_tips")
+  officialWebsite     String?    @map("official_website")
+  applicationFee      String?    @map("application_fee")
+  isPopular           Boolean    @default(false) @map("is_popular")
+  isPublished         Boolean    @default(true) @map("is_published")
+  dataStatus          DataStatus @default(SAMPLE) @map("data_status")
+  dataSource          String     @default("Public exam information brochure — verify official portal for latest dates") @map("data_source")
+  dataYear            Int        @default(2025) @map("data_year")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  dates      ExamDate[]
+  cutoffs    ExamCutoff[]
+  admissions AdmissionNotification[]
+
+  @@index([stream, isPublished])
+  @@index([isPopular])
+  @@map("examinations")
+}
+
+model ExamDate {
+  id            String      @id @default(cuid())
+  examinationId String      @map("examination_id")
+  examination   Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  eventName     String      @map("event_name")
+  eventDate     DateTime?   @map("event_date")
+  dateLabel     String?     @map("date_label") // e.g., "Tentative: January 2026"
+  status        String      @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, TENTATIVE
+  description   String?
+  displayOrder  Int         @default(0) @map("display_order")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([examinationId, eventDate])
+  @@map("exam_dates")
+}
+
+model ExamCutoff {
+  id            String      @id @default(cuid())
+  examinationId String      @map("examination_id")
+  collegeId     String      @map("college_id")
+  courseId      String?     @map("course_id")
+  examination   Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  college       College     @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course        Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  year          Int
+  round         String      @default("Round 1")
+  category      String      @default("General") // General, OBC-NCL, SC, ST, EWS
+  quota         String      @default("All India") // All India, Home State, Other State
+  metricType    String      @default("RANK") @map("metric_type") // RANK | PERCENTILE | SCORE
+  openingValue  Float?      @map("opening_value")
+  closingValue  Float       @map("closing_value")
+  specialization String?
+  dataStatus    DataStatus  @default(SAMPLE) @map("data_status")
+  dataSource    String      @default("Illustrative Sample Cutoff — verify official counselling data") @map("data_source")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  @@index([examinationId, year, category])
+  @@index([collegeId, year])
+  @@index([courseId])
+  @@map("exam_cutoffs")
+}
+
+// ---------------------------------------------------------------------------
+// 6. Admissions & Student Applications
+// ---------------------------------------------------------------------------
+
+model AdmissionNotification {
+  id                   String          @id @default(cuid())
+  title                String
+  slug                 String          @unique
+  collegeId            String?         @map("college_id")
+  examinationId        String?         @map("examination_id")
+  college              College?        @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  examination          Examination?    @relation(fields: [examinationId], references: [id], onDelete: SetNull)
+  stream               String?
+  summary              String
+  eligibility          String?
+  requiredDocuments    String[]        @default([]) @map("required_documents")
+  applicationProcedure String?         @map("application_procedure")
+  counsellingInfo      String?         @map("counselling_info")
+  officialUrl          String?         @map("official_url")
+  openDate             DateTime?       @map("open_date")
+  closeDate            DateTime?       @map("close_date")
+  status               AdmissionStatus @default(OPEN)
+  isUrgent             Boolean         @default(false) @map("is_urgent")
+  isPublished          Boolean         @default(true) @map("is_published")
+  dataStatus           DataStatus      @default(SAMPLE) @map("data_status")
+  dataSource           String          @default("Sample admission notice — confirm dates on official portal") @map("data_source")
+  dataYear             Int             @default(2025) @map("data_year")
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  applications AdmissionApplication[]
+
+  @@index([status, isPublished])
+  @@index([closeDate])
+  @@index([isUrgent])
+  @@map("admission_notifications")
+}
+
+model AdmissionApplication {
+  id              String                 @id @default(cuid())
+  userId          String                 @map("user_id")
+  collegeId       String                 @map("college_id")
+  admissionId     String?                @map("admission_id")
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college         College                @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  admission       AdmissionNotification? @relation(fields: [admissionId], references: [id], onDelete: SetNull)
+  courseName      String                 @map("course_name")
+  status          ApplicationStatus      @default(SUBMITTED)
+  applicationRef  String?                @map("application_ref")
+  submittedAt     DateTime?              @map("submitted_at")
+  notes           String?
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  @@index([userId, status])
+  @@index([collegeId])
+  @@map("admission_applications")
+}
+
+// ---------------------------------------------------------------------------
+// 7. Enquiries & Internal Notes
+// ---------------------------------------------------------------------------
+
+model Enquiry {
+  id          String        @id @default(cuid())
+  userId      String?       @map("user_id")
+  collegeId   String?       @map("college_id")
+  courseId    String?       @map("course_id")
+  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  college     College?      @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  course      Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  studentName String        @map("student_name")
+  email       String
+  phone       String
+  courseText  String?       @map("course_text")
+  message     String
+  status      EnquiryStatus @default(NEW)
+  source      String        @default("COLLEGE_PAGE")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  notes EnquiryNote[]
+
+  @@index([status, createdAt])
+  @@index([collegeId])
+  @@index([userId])
+  @@map("enquiries")
+}
+
+model EnquiryNote {
+  id        String   @id @default(cuid())
+  enquiryId String   @map("enquiry_id")
+  authorId  String   @map("author_id")
+  enquiry   Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  note      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([enquiryId, createdAt])
+  @@map("enquiry_notes")
+}
+
+// ---------------------------------------------------------------------------
+// 8. Student Engagement: Favourites, Saved Courses, Views, Comparisons, Reviews
+// ---------------------------------------------------------------------------
+
+model StudentFavourite {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  collegeId String   @map("college_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college   College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, collegeId])
+  @@index([userId])
+  @@map("student_favourites")
+}
+
+model SavedCourse {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  courseId  String   @map("course_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, courseId])
+  @@index([userId])
+  @@map("saved_courses")
+}
+
+model RecentlyViewedCollege {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  collegeId String   @map("college_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college   College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  viewedAt  DateTime @default(now()) @map("viewed_at")
+
+  @@unique([userId, collegeId])
+  @@index([userId, viewedAt])
+  @@map("recently_viewed_colleges")
+}
+
+model CollegeComparison {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String?
+  collegeIds String[] @map("college_ids")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("college_comparisons")
+}
+
+model Review {
+  id            String       @id @default(cuid())
+  collegeId     String       @map("college_id")
+  userId        String       @map("user_id")
+  college       College      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating        Int          // 1 to 5
+  title         String
+  comment       String
+  pros          String?
+  cons          String?
+  courseTaken   String?      @map("course_taken")
+  graduationYr  Int?         @map("graduation_yr")
+  status        ReviewStatus @default(APPROVED)
+  isSample      Boolean      @default(false) @map("is_sample")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@index([collegeId, status])
+  @@index([userId])
+  @@map("reviews")
+}
+
+// ---------------------------------------------------------------------------
+// 9. Content & CMS: Articles, Banners, FAQs, Testimonials, Media, Static Pages
+// ---------------------------------------------------------------------------
+
+model Article {
+  id          String      @id @default(cuid())
+  title       String
+  slug        String      @unique
+  excerpt     String
+  content     String
+  coverImage  String?     @map("cover_image")
+  type        ArticleType @default(NEWS)
+  categoryId  String?     @map("category_id")
+  category    Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  authorId    String?     @map("author_id")
+  author      User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName  String      @default("VidyaPath Editorial") @map("author_name")
+  tags        String[]    @default([])
+  readTimeMin Int         @default(4) @map("read_time_min")
+  isFeatured  Boolean     @default(false) @map("is_featured")
+  isPublished Boolean     @default(true) @map("is_published")
+  publishedAt DateTime?   @map("published_at")
+  dataStatus  DataStatus  @default(SAMPLE) @map("data_status")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  @@index([type, isPublished, publishedAt])
+  @@index([isFeatured])
+  @@map("articles")
+}
+
+model Banner {
+  id           String    @id @default(cuid())
+  title        String
+  subtitle     String?
+  ctaText      String?   @map("cta_text")
+  ctaUrl       String?   @map("cta_url")
+  imageUrl     String?   @map("image_url")
+  placement    String    @default("HOME_HERO") // HOME_HERO, HOME_PROMO, ADMISSIONS
+  displayOrder Int       @default(0) @map("display_order")
+  isActive     Boolean   @default(true) @map("is_active")
+  startsAt     DateTime? @map("starts_at")
+  endsAt       DateTime? @map("ends_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([placement, isActive, displayOrder])
+  @@map("banners")
+}
+
+model Faq {
+  id           String   @id @default(cuid())
+  question     String
+  answer       String
+  scope        String   @default("HOME") // HOME, COLLEGE, ADMISSIONS, EXAMS
+  collegeId    String?  @map("college_id")
+  college      College? @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([scope, isActive, displayOrder])
+  @@index([collegeId])
+  @@map("faqs")
+}
+
+model Testimonial {
+  id           String   @id @default(cuid())
+  name         String
+  role         String   // e.g., B.Tech Student, Pune
+  collegeName  String?  @map("college_name")
+  quote        String
+  rating       Int      @default(5)
+  avatarUrl    String?  @map("avatar_url")
+  isSample     Boolean  @default(true) @map("is_sample")
+  isActive     Boolean  @default(true) @map("is_active")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("testimonials")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String?          @map("user_id") // null = broadcast notification
+  user      User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType @default(SYSTEM)
+  linkUrl   String?          @map("link_url")
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?  @map("actor_id")
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorEmail String?  @map("actor_email")
+  action     String   // CREATE, UPDATE, DELETE, PUBLISH, SUSPEND, IMPORT
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  summary    String
+  metadata   Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}
+
+model NewsletterSubscriber {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  isSubscribed Boolean  @default(true) @map("is_subscribed")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("newsletter_subscribers")
+}
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  filename     String
+  url          String
+  provider     String   @default("LOCAL") // LOCAL | CLOUDINARY
+  mimeType     String   @map("mime_type")
+  sizeBytes    Int      @map("size_bytes")
+  folder       String   @default("general")
+  altText      String?  @map("alt_text")
+  uploadedById String?  @map("uploaded_by_id")
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([folder, createdAt])
+  @@map("media_assets")
+}
+
+model SiteSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  group     String   @default("GENERAL") // GENERAL, SEO, NOTIFICATIONS, CONTACT
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([group])
+  @@map("site_settings")
+}
+
+model StaticPage {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  title           String
+  content         String
+  metaTitle       String?  @map("meta_title")
+  metaDescription String?  @map("meta_description")
+  isPublished     Boolean  @default(true) @map("is_published")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("static_pages")
+}
